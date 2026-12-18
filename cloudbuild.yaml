@@ -1,0 +1,65 @@
+# Cloud Build pipeline: test -> build -> push -> deploy (GitOps-friendly:
+# it updates the image tag in the prod overlay; Argo CD then syncs it.
+# The direct `kubectl set image` step is included for clusters without
+# Argo CD and is disabled by default via _DEPLOY_WITH_KUBECTL).
+#
+# Trigger example:
+#   gcloud builds submit --config cloudbuild.yaml \
+#     --substitutions=_REGION=asia-south1,_CLUSTER=tasks-gke
+steps:
+  # 1. Unit tests + vet
+  - name: golang:1.22
+    id: test
+    entrypoint: sh
+    args:
+      - -c
+      - go vet ./... && go test ./...
+
+  # 2. Build the image, tagged with the short commit SHA and latest
+  - name: gcr.io/cloud-builders/docker
+    id: build
+    args:
+      - build
+      - --build-arg
+      - VERSION=${SHORT_SHA}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/tasks/tasks-api:${SHORT_SHA}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/tasks/tasks-api:latest
+      - .
+
+  # 3. Push to Artifact Registry
+  - name: gcr.io/cloud-builders/docker
+    id: push
+    args:
+      - push
+      - --all-tags
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/tasks/tasks-api
+
+  # 4. Optional direct deploy (skip when Argo CD owns sync)
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    id: deploy
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        if [ "${_DEPLOY_WITH_KUBECTL}" != "true" ]; then
+          echo "Skipping kubectl deploy; Argo CD will sync the new image."
+          exit 0
+        fi
+        gcloud container clusters get-credentials ${_CLUSTER} --region ${_REGION}
+        kubectl -n tasks set image deployment/prod-tasks-api \
+          tasks-api=${_REGION}-docker.pkg.dev/${PROJECT_ID}/tasks/tasks-api:${SHORT_SHA}
+        kubectl -n tasks rollout status deployment/prod-tasks-api --timeout=300s
+
+substitutions:
+  _REGION: asia-south1
+  _CLUSTER: tasks-gke
+  _DEPLOY_WITH_KUBECTL: "false"
+
+options:
+  logging: GCS_ONLY
+
+images:
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/tasks/tasks-api:${SHORT_SHA}
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/tasks/tasks-api:latest

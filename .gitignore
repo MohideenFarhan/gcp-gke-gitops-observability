@@ -1,0 +1,26 @@
+# Go
+/bin/
+*.test
+*.out
+coverage.out
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+!terraform.tfvars.example
+crash.log
+
+# Kubernetes / local secrets
+*.secret.yaml
+kubeconfig
+
+# Ansible
+*.retry
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store

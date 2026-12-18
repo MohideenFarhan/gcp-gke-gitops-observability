@@ -1,0 +1,12 @@
+.git
+.github
+k8s
+terraform
+ansible
+observability
+docs
+scripts
+*.md
+LICENSE
+Makefile
+cloudbuild.yaml

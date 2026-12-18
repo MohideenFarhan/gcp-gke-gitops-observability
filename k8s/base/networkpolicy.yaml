@@ -1,0 +1,37 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tasks-api
+  namespace: tasks
+spec:
+  podSelector:
+    matchLabels:
+      app: tasks-api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow traffic from the GKE Gateway / ingress namespace and from
+    # Prometheus scraping. Adjust namespaces to match your cluster.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gke-gateway
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    # DNS only. The service has no other outbound dependencies; add rules
+    # here (for example to Cloud SQL) when it grows one.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

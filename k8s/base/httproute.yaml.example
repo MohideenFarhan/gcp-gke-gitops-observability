@@ -1,0 +1,27 @@
+# Optional external exposure via the GKE Gateway API.
+# Not included in kustomization.yaml by default because it needs the
+# Gateway API CRDs and a Gateway resource. To use it:
+#   1. Enable the Gateway API on the cluster (Terraform: gateway_api_channel).
+#   2. Create a Gateway (or reuse a shared one) in the gke-gateway namespace.
+#   3. Rename this file to httproute.yaml and add it to kustomization.yaml.
+# Alternatively use a classic Ingress with the GCE ingress controller:
+#   apiVersion: networking.k8s.io/v1, kind: Ingress, backend tasks-api:80.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: tasks-api
+  namespace: tasks
+spec:
+  parentRefs:
+    - name: external-gateway
+      namespace: gke-gateway
+  hostnames:
+    - tasks.example.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: tasks-api
+          port: 80

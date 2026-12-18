@@ -1,0 +1,60 @@
+# Prometheus alert rules for tasks-api.
+# Works with a self-managed Prometheus or Google Cloud Managed Service for
+# Prometheus (convert to a Rules CRD / PodMonitoring as needed).
+groups:
+  - name: tasks-api
+    rules:
+      - alert: TasksApiHighErrorRate
+        expr: |
+          sum(rate(http_errors_total{job="tasks-api"}[5m]))
+            / clamp_min(sum(rate(http_requests_total{job="tasks-api"}[5m])), 1) > 0.05
+        for: 5m
+        labels:
+          severity: page
+          service: tasks-api
+        annotations:
+          summary: "tasks-api 5xx error rate above 5% for 5 minutes"
+          runbook: "docs/runbook.md#high-error-rate"
+
+      - alert: TasksApiDown
+        expr: up{job="tasks-api"} == 0
+        for: 2m
+        labels:
+          severity: page
+          service: tasks-api
+        annotations:
+          summary: "tasks-api target is down / not scrapeable"
+          runbook: "docs/runbook.md#service-down"
+
+      - alert: TasksApiPodRestarts
+        expr: |
+          sum(increase(kube_pod_container_status_restarts_total{namespace="tasks",pod=~"prod-tasks-api-.*"}[15m])) > 3
+        for: 0m
+        labels:
+          severity: ticket
+          service: tasks-api
+        annotations:
+          summary: "tasks-api pods restarted more than 3 times in 15 minutes"
+          runbook: "docs/runbook.md#crashloopbackoff"
+
+      - alert: TasksApiHighCpu
+        expr: |
+          sum(rate(container_cpu_usage_seconds_total{namespace="tasks",pod=~"prod-tasks-api-.*",container="tasks-api"}[5m]))
+            / sum(kube_pod_container_resource_limits{namespace="tasks",resource="cpu",container="tasks-api"}) > 0.85
+        for: 10m
+        labels:
+          severity: ticket
+          service: tasks-api
+        annotations:
+          summary: "tasks-api CPU above 85% of limit for 10 minutes (HPA should be scaling)"
+          runbook: "docs/runbook.md#high-cpu-or-memory"
+
+      - alert: TasksApiNoTraffic
+        expr: sum(rate(http_requests_total{job="tasks-api"}[15m])) == 0
+        for: 15m
+        labels:
+          severity: ticket
+          service: tasks-api
+        annotations:
+          summary: "No requests to tasks-api for 15 minutes (check ingress/Gateway)"
+          runbook: "docs/runbook.md#no-traffic"

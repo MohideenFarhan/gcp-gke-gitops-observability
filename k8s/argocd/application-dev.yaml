@@ -1,0 +1,23 @@
+# Argo CD Application: GitOps sync of the dev overlay.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tasks-api-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mohideenfarhan/gcp-gke-gitops-observability.git
+    targetRevision: main
+    path: k8s/overlays/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tasks-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
